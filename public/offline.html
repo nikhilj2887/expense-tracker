@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Quick entry · Family Finance</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #080f1b;
+      color: white;
+      font: 16px/1.5 system-ui;
+      color-scheme: dark;
+      margin: 24px auto;
+      padding: 16px;
+      max-width: 460px;
+    }
+    form {
+      display: grid;
+      gap: 12px;
+    }
+    input,
+    select,
+    button {
+      width: 100%;
+      font: inherit;
+      padding: 12px;
+      border-radius: 10px;
+      background: #132338;
+      border: 1px solid #30435a;
+      color: white;
+    }
+    button {
+      background: #306bec;
+    }
+    a,
+    output {
+      color: #7bead3;
+    }
+    p {
+      color: #b3c5df;
+    }
+  </style>
+  <h1>Offline entry</h1>
+  <p>
+    Drafts stay in this browser until you sign in and review them. Use a private
+    device. Clearing site data removes unsent drafts.
+  </p>
+  <form>
+    <select name="type" aria-label="Type">
+      <option value="expense">Expense</option>
+      <option value="income">Income</option>
+    </select>
+    <input
+      name="amount"
+      placeholder="₹ Amount"
+      aria-label="Amount"
+      type="number"
+      step=".01"
+      min=".01"
+      inputmode="decimal"
+      required
+      autofocus
+    />
+    <input
+      name="category"
+      aria-label="Category"
+      list="choices"
+      placeholder="Category"
+      maxlength="80"
+      required
+    /><datalist id="choices">
+      <option>Food</option>
+      <option>Rent</option>
+      <option>Medical</option>
+      <option>Bills</option>
+      <option>Personal</option>
+      <option>Other</option>
+      <option>Paycheck</option>
+    </datalist>
+    <input name="date" aria-label="Date" type="date" required />
+    <input
+      name="notes"
+      placeholder="Description (optional)"
+      maxlength="200"
+    /><button>Save draft</button><output></output>
+  </form>
+  <p><a href="/">Return to Family Finance</a></p>
+  <script src="/capture.js"></script>
+</html>

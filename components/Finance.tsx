@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Entry, iso, label, shift, money } from "@/lib/finance";
+import Planner from "./Planner";
+import Offline from "./Offline";
+import { Plan } from "@/lib/plans";
+import { CalendarDays } from "lucide-react";
 import Ledger from "./Ledger";
 import EntrySheet from "./EntrySheet";
 import Insights, { Metrics } from "./Insights";
@@ -23,8 +27,12 @@ const tabs = [
   ["Dashboard", "/", LayoutDashboard],
   ["Transactions", "/transactions", ListFilter],
   ["Analytics", "/analytics", ChartColumn],
+  ["Planner", "/planner", CalendarDays],
 ] as const;
 export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
+  const planning = view === "Planner";
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [owner, setOwner] = useState("");
   const router = useRouter();
   const dashboard = view === "Dashboard",
     analytics = view === "Analytics";
@@ -53,17 +61,32 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
         router.replace("/login");
         return;
       }
+      const result = await supabase
+        .from("finance_plans")
+        .select("*")
+        .eq("owner", user.id)
+        .order("starts", { ascending: false });
+      const enabled = !result.error && !!result.data;
+      if (cancelled) return;
+      setPlans(enabled ? result.data : null);
+      setOwner(user.id);
       const email = user.email?.toLowerCase() || "";
       const rows: Entry[] = [];
       while (!cancelled) {
         const { data, error, count } = await supabase
           .from("transactions")
-          .select("id,date,type,amount,category,person,notes", {
-            count: "exact",
-          })
+          .select(
+            enabled
+              ? "id,date,type,amount,category,person,notes,asset_name,asset_kind,finance_ref"
+              : "id,date,type,amount,category,person,notes",
+            {
+              count: "exact",
+            },
+          )
           .order("date", { ascending: false })
           .order("id", { ascending: false })
-          .range(rows.length, rows.length + 499);
+          .range(rows.length, rows.length + 499)
+          .overrideTypes<Entry[], { merge: false }>();
         if (error || !data) throw Error();
         rows.push(...data);
         if (rows.length >= (count ?? Infinity) || !data.length) break;
@@ -199,7 +222,10 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
           <button
             className="primary add"
             aria-label="Add transaction"
-            onClick={() => edit({})}
+            onClick={() => {
+              if (plans && !navigator.onLine) location.assign("/offline.html");
+              else edit({});
+            }}
           >
             <Plus />
             <span>Add transaction</span>
@@ -220,7 +246,7 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
             )}
           </div>
           <div className="period">
-            {!dashboard && (
+            {!dashboard && !planning && (
               <select
                 aria-label="Date range"
                 value={range}
@@ -294,13 +320,42 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
             )}
           </div>
         </div>
+        {plans && <Offline owner={owner} history={all} open={edit} />}
         {!valid ? (
           <section role="alert">Choose a valid start and end date.</section>
+        ) : planning ? (
+          plans ? (
+            <>
+              <Planner
+                key={month}
+                plans={plans}
+                month={month}
+                rows={rows}
+                history={all}
+                update={setPlans}
+                open={edit}
+              />
+              <section>
+                <h2>Mobile & offline entry</h2>
+                <p>
+                  Install from your browser menu using Install app or Add to
+                  Home Screen. Open the app online once on this device.
+                  Reconnect and review drafts before posting.
+                </p>
+                <a href="/offline.html">Open draft entry →</a>
+              </section>
+            </>
+          ) : (
+            <section>
+              Planner unavailable. Check your connection and finance migration.
+            </section>
+          )
         ) : (
           <>
             <Metrics rows={rows} previous={dashboard ? previous : undefined} />
             {(dashboard || analytics) && (
               <Insights
+                plans={plans}
                 rows={rows}
                 history={all}
                 start={start}
@@ -322,6 +377,7 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
         )}
         {entry && (
           <EntrySheet
+            tracking={!!plans}
             initial={entry}
             history={all}
             person={person}

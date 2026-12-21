@@ -495,3 +495,54 @@
 body:has(.finance dialog[open]) {
   overflow: hidden;
 }
+.finance {
+  .plan {
+    display: grid;
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+  .plan header {
+    flex-wrap: wrap;
+  }
+  .plan h2:not(:first-child) {
+    padding-top: 14px;
+    border-top: 1px solid #2b3b51;
+  }
+  .schedule {
+    padding: 10px 0;
+    border-top: 1px solid #2b3b51;
+  }
+  .plan input,
+  dialog details input,
+  dialog details select {
+    width: 100%;
+  }
+  dialog details > * + * {
+    margin-top: 6px;
+  }
+  .plan footer {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 1080px) and (min-width: 861px) {
+    .top {
+      flex-wrap: wrap;
+    }
+    .top nav {
+      order: 3;
+      width: 100%;
+    }
+    .top > b {
+      margin-right: auto;
+    }
+  }
+  @media (max-width: 480px) {
+    nav {
+      gap: 0;
+      padding-right: 59px;
+    }
+    nav a {
+      font-size: 10px;
+    }
+  }
+}

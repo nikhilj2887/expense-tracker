@@ -1,0 +1,9 @@
+# Family Finance rollout
+
+1. Test the migration in a staging copy first. Verify the existing transactions table has the same fields used by the ledger and confirm that current access policies allow the intended family to read and write transactions. Back up before production.
+2. Apply supabase/migrations/202612210001_finance_plans.sql once through the normal Supabase migration process. The transaction adds three nullable columns and a unique index. Existing entries keep their previous classification. Plan rows belong to individual auth users. Asset tags on transactions follow existing transaction visibility.
+3. Deploy the branch preview over HTTPS. Test two accounts with distinct budgets, a category overrun, a month-end recurring entry and an investment or rent transaction. A recurring schedule starts in its selected month. Review each occurrence before posting. Reposting the same occurrence is blocked while its transaction exists. Removing a schedule keeps posted entries.
+4. On a private phone, open the preview online and sign in. Install from the browser menu. Close and reopen the installed app online before going offline. In airplane mode open the app, enter a draft, reconnect and use Review & sync, then Save. Verify the draft clears and one transaction appears after refresh. Drafts are local unencrypted browser data, scoped by the last signed-in account. Sync or discard them before clearing site data. No authenticated responses are cached by the worker.
+5. Verify the existing Dashboard, Transactions and Analytics pages before promoting. To revert, redeploy the prior UI and retain the added columns and table to preserve new data. Unregister the finance worker and remove only its cache on test devices after syncing any drafts.
+
+The planner shows cash flows for the selected month. It does not calculate portfolio valuation or capital gains. Investments and property payments still contribute to the original income and expense totals.
