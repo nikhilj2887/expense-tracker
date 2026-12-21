@@ -1,0 +1,474 @@
+.finance {
+  color-scheme: dark;
+  background: #080f1b;
+  color: #f3f7ff;
+  min-height: 100dvh;
+  font:
+    14px/1.5 var(--font-geist-sans, Arial),
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 3vw 32px;
+  .wrap {
+    max-width: 1280px;
+    margin: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  header,
+  .top,
+  .bar,
+  .period,
+  nav,
+  nav a,
+  .top > b,
+  button,
+  footer,
+  .filters,
+  .amount,
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  header,
+  .bar {
+    justify-content: space-between;
+  }
+  .top {
+    border-bottom: 1px solid #233146;
+    padding: 15px 0;
+    gap: 18px;
+  }
+  .top > b {
+    font-size: 18px;
+    letter-spacing: -0.6px;
+  }
+  .top > b svg,
+  a {
+    color: #80b6ff;
+  }
+  nav {
+    margin-right: auto;
+  }
+  nav a,
+  button,
+  input,
+  select,
+  summary {
+    border-radius: 9px;
+    min-width: 0;
+    padding: 9px 12px;
+  }
+  nav a,
+  summary {
+    color: #acbdd2;
+    font-weight: 500;
+  }
+  button,
+  input,
+  select,
+  summary {
+    border: 1px solid #283850;
+    background: #111e30;
+    color: inherit;
+  }
+  select {
+    max-width: 100%;
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button {
+    justify-content: center;
+    font-weight: 550;
+  }
+  button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  button:hover,
+  summary:hover,
+  nav a:hover,
+  nav a[aria-current],
+  button[aria-pressed="true"] {
+    background: #1d3454;
+    color: #aad0ff;
+    border-color: #4874a8;
+  }
+  .primary {
+    background: #306bec;
+    color: white;
+    border-color: #4483ff;
+  }
+  .primary:hover {
+    background: #215bd8;
+    color: white;
+  }
+  details {
+    position: relative;
+  }
+  details button {
+    position: absolute;
+    right: 0;
+    top: 110%;
+    z-index: 3;
+  }
+  .bar {
+    padding: 4px 0;
+  }
+  h1,
+  strong {
+    font-size: clamp(20px, 2vw, 27px);
+    font-weight: 650;
+    letter-spacing: -0.7px;
+  }
+  h2 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+  }
+  small {
+    color: #a4b4ca;
+    font-size: 13px;
+  }
+  .metrics,
+  .columns,
+  .stack,
+  fieldset,
+  .chips {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  section,
+  dialog {
+    border: 1px solid #233248;
+    background: #101b2b;
+    border-radius: 15px;
+    padding: 16px 18px;
+    min-width: 0;
+  }
+  .metrics strong {
+    display: block;
+    margin: 3px 0;
+    overflow-wrap: anywhere;
+  }
+  .metrics section:first-child strong,
+  .income,
+  .legend span:first-child {
+    color: #46ddba;
+  }
+  .metrics section:nth-child(2) strong,
+  .expense,
+  .legend span:last-child,
+  [role="alert"] {
+    color: #ff967d;
+  }
+  .metrics section:nth-child(3) strong {
+    color: #80b6ff;
+  }
+  .metrics section:last-child strong {
+    color: #b9a4ff;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1.85fr) minmax(310px, 1fr);
+    align-items: start;
+  }
+  .rank {
+    margin-top: 13px;
+  }
+  .rank small {
+    display: inline-block;
+    text-align: right;
+    width: 52px;
+  }
+  progress {
+    display: block;
+    appearance: none;
+    background: #22334a;
+    width: 100%;
+    border-radius: 6px;
+    overflow: hidden;
+    height: 6px;
+    margin-top: 6px;
+  }
+  progress::-webkit-progress-bar {
+    background: #22334a;
+  }
+  progress::-webkit-progress-value {
+    background: #749eff;
+    border-radius: 6px;
+  }
+  .legend {
+    font-size: 12px;
+  }
+  .recharts-wrapper {
+    font-size: 11px;
+  }
+  .recharts-cartesian-axis-tick text {
+    fill: #a4b4ca;
+  }
+  .filters,
+  .period {
+    flex-wrap: wrap;
+  }
+  .filters {
+    margin: 12px 0;
+  }
+  .filters input {
+    flex: 1;
+  }
+  .record {
+    display: grid;
+    grid-template-columns: 110px 1fr 1.6fr 1fr 1fr auto;
+    align-items: center;
+    gap: 10px;
+    border-top: 1px solid #223046;
+    padding: 5px 0;
+    overflow-wrap: anywhere;
+  }
+  .record:first-of-type {
+    margin-top: 10px;
+  }
+  .record b {
+    text-align: right;
+  }
+  .record button {
+    display: inline-flex;
+    border: none;
+    background: transparent;
+    color: #acbdd2;
+    padding: 10px;
+  }
+  .record button:hover {
+    color: white;
+    background: #263955;
+  }
+  .record svg {
+    width: 16px;
+    height: 16px;
+  }
+  footer {
+    justify-content: center;
+    margin-top: 8px;
+  }
+  .scroll {
+    overflow: auto;
+  }
+  table {
+    width: 100%;
+    white-space: nowrap;
+  }
+  td,
+  th {
+    font-size: 13px;
+    padding: 9px 6px;
+    text-align: right;
+    border-bottom: 1px solid #223046;
+  }
+  td:first-child,
+  th:first-child {
+    text-align: left;
+  }
+  dialog {
+    margin: auto;
+    width: min(460px, 100%);
+    max-width: 100%;
+    max-height: 94dvh;
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: #020915bb;
+    backdrop-filter: blur(4px);
+  }
+  fieldset {
+    margin-top: 16px;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  fieldset input,
+  fieldset select {
+    font-size: 16px;
+  }
+  .switch button,
+  fieldset footer button {
+    flex: 1;
+    text-transform: capitalize;
+  }
+  .chips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .chips button {
+    padding: 7px 3px;
+    font-size: 13px;
+    min-height: 42px;
+    overflow-wrap: anywhere;
+  }
+  .amount,
+  .amount input {
+    font-size: 32px;
+    font-weight: 600;
+  }
+  .amount input {
+    border: none;
+    background: none;
+    flex: 1;
+    padding: 4px;
+  }
+  fieldset footer {
+    position: sticky;
+    bottom: 0;
+    background: #101b2b;
+  }
+  .toast {
+    position: fixed;
+    bottom: 88px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 12px 16px;
+    background: #d6fff2;
+    color: #103f33;
+    border-radius: 10px;
+    z-index: 9;
+    width: max-content;
+    max-width: 94vw;
+  }
+  @media (max-width: 980px) {
+    .top {
+      gap: 8px;
+    }
+    nav a {
+      padding: 8px;
+    }
+    .top > b {
+      font-size: 15px;
+    }
+    .record {
+      grid-template-columns: 95px 1fr 1fr 80px 1fr auto;
+    }
+    section {
+      padding: 13px;
+    }
+  }
+  @media (max-width: 860px) {
+    padding: 0 12px calc(90px + env(safe-area-inset-bottom));
+    .wrap,
+    .metrics,
+    .columns,
+    .stack {
+      gap: 10px;
+    }
+    .top {
+      justify-content: space-between;
+      padding: 10px 0;
+    }
+    .top > b {
+      font-size: 18px;
+    }
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 5;
+      background: #101b2b;
+      border-top: 1px solid #283850;
+      justify-content: space-evenly;
+      padding: 6px 64px calc(6px + env(safe-area-inset-bottom));
+    }
+    nav a {
+      flex-direction: column;
+      gap: 2px;
+      font-size: clamp(10px, 3vw, 12px);
+      flex: 1;
+      padding: 8px 0;
+    }
+    .add {
+      position: fixed;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      right: 9px;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      z-index: 6;
+      box-shadow: 0 6px 22px #050a16aa;
+    }
+    .add span {
+      display: none;
+    }
+    .bar {
+      align-items: start;
+      flex-direction: column;
+    }
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .metrics section {
+      padding: 10px;
+    }
+    .metrics strong {
+      font-size: clamp(16px, 4.6vw, 22px);
+    }
+    .metrics small {
+      font-size: 12px;
+    }
+    .period {
+      gap: 5px;
+    }
+    .period button,
+    .period select {
+      padding: 8px;
+    }
+    .filters > * {
+      flex: 1 1 40%;
+    }
+    .filters input {
+      flex-basis: 100%;
+      font-size: 16px;
+    }
+    .record {
+      grid-template-columns: 1fr auto;
+      gap: 3px;
+      padding: 9px 0;
+    }
+    .record span {
+      grid-area: 1/1;
+      font-weight: 600;
+    }
+    .record b {
+      grid-area: 1/2;
+    }
+    .record small:first-child {
+      grid-area: 3/1;
+    }
+    .record small:nth-child(4) {
+      grid-area: 2/2;
+      text-align: right;
+    }
+    .record > div {
+      text-align: right;
+    }
+    .record button {
+      padding: 12px;
+    }
+    dialog {
+      margin: auto auto 0;
+      border-radius: 20px 20px 0 0;
+      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+  }
+}
+body:has(.finance dialog[open]) {
+  overflow: hidden;
+}
