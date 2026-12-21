@@ -230,11 +230,38 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
             <Plus />
             <span>Add transaction</span>
           </button>
-          <details>
+          <details className="profile">
             <summary>{person}</summary>
-            <LogoutButton />
+            <div>
+              <button
+                onClick={() => {
+                  document
+                    .querySelector<HTMLDetailsElement>(".profile")
+                    ?.removeAttribute("open");
+                  document
+                    .querySelector<HTMLDialogElement>("#mobile-settings")
+                    ?.showModal();
+                }}
+              >
+                Settings
+              </button>
+              <LogoutButton />
+            </div>
           </details>
         </div>
+        <dialog id="mobile-settings">
+          <header>
+            <h2>Mobile & offline entry</h2>
+            <form method="dialog">
+              <button>Close</button>
+            </form>
+          </header>
+          <p>
+            Use Install app or Add to Home Screen in your browser. Sign in
+            online once on this device. Review drafts after reconnecting.
+          </p>
+          <a href="/offline.html">Open draft entry →</a>
+        </dialog>
         <div className="bar">
           <div>
             <h1>{view}</h1>
@@ -327,6 +354,7 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
           plans ? (
             <>
               <Planner
+                owner={owner}
                 key={month}
                 plans={plans}
                 month={month}
@@ -335,15 +363,6 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
                 update={setPlans}
                 open={edit}
               />
-              <section>
-                <h2>Mobile & offline entry</h2>
-                <p>
-                  Install from your browser menu using Install app or Add to
-                  Home Screen. Open the app online once on this device.
-                  Reconnect and review drafts before posting.
-                </p>
-                <a href="/offline.html">Open draft entry →</a>
-              </section>
             </>
           ) : (
             <section>

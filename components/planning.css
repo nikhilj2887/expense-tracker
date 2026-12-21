@@ -1,0 +1,155 @@
+.finance .profile > div {
+  position: absolute;
+  top: 110%;
+  right: 0;
+  z-index: 10;
+  display: grid;
+  gap: 6px;
+  background: #152438;
+  padding: 8px;
+  border: 1px solid #34445c;
+  border-radius: 12px;
+}
+.finance .profile button {
+  position: static;
+  width: 100%;
+}
+.finance .workbook {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.finance .workbook nav {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: none;
+  padding: 0;
+  border: none;
+  width: 100%;
+  justify-content: flex-start;
+}
+.finance .workbook nav button {
+  flex: 1;
+  min-height: 44px;
+}
+.finance .workbook nav button[aria-pressed="true"] {
+  color: #d2e6ff;
+  background: #183a62;
+  border-color: #5689ce;
+}
+.finance .workbook section:not(.metrics section) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+.finance .workbook article {
+  padding: 12px 0 2px;
+  border-top: 1px solid #28394f;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.finance .workbook header,
+.finance .workbook header > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.finance .workbook small {
+  display: block;
+}
+.finance .workbook code {
+  font-size: 12px;
+  color: #b4d8ff;
+}
+.finance .workbook form,
+.finance .planning-modal label {
+  display: grid;
+  gap: 6px;
+}
+.finance .workbook form input,
+.finance .planning-modal input:not([type="checkbox"]),
+.finance .planning-modal select {
+  width: 100%;
+}
+.finance .planning-modal label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.finance .workbook input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+.finance .workbook strong {
+  font-size: clamp(18px, 1.8vw, 26px);
+  font-weight: 650;
+}
+.finance .workbook [role="status"] {
+  color: #58dfc6;
+}
+.finance .holdings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+}
+.finance .holdings article {
+  padding: 14px;
+  border-radius: 12px;
+  background: #0c1624;
+  border: 1px solid #26364c;
+}
+.finance .workbook .rank {
+  margin: 0;
+}
+.finance .workbook .rank small {
+  width: auto;
+  text-align: left;
+}
+.finance .workbook .rank header {
+  display: flex;
+}
+.finance .workbook button {
+  font-size: 13px;
+}
+.finance .workbook .metrics article {
+  grid-column: span 1;
+}
+@media (max-width: 760px) {
+  .finance .workbook nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .finance .workbook nav button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 1px;
+    font-size: 12px;
+  }
+  .finance .workbook .metrics strong {
+    font-size: 16px;
+  }
+}
+@media print {
+  .finance .top,
+  .finance .period,
+  .finance .workbook nav,
+  .finance button,
+  .finance .workbook > div.metrics,
+  .finance .workbook [role="status"] {
+    display: none !important;
+  }
+  .finance,
+  .finance .workbook * {
+    color: #101720 !important;
+    background: white !important;
+  }
+  .finance .workbook section {
+    break-inside: avoid;
+  }
+}

@@ -1,5 +1,8 @@
 import { Entry, shift, totals } from "./finance";
 export type Plan = {
+  owner?: string;
+  shared?: boolean;
+  carry?: boolean;
   id: string;
   kind: "budget" | "monthly";
   starts: string;
@@ -33,7 +36,9 @@ export function usage(plan: Plan, rows: Entry[]) {
   return {
     spent,
     left: Math.round((plan.amount - spent) * 100) / 100,
-    percent: Math.round((100 * spent) / plan.amount),
+    percent: Math.floor(
+      (Math.round(spent * 100) * 100) / Math.round(plan.amount * 100),
+    ),
   };
 }
 export function median(values: number[]) {
