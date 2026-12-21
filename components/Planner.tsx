@@ -1,76 +1,22 @@
-import { useState } from "react";
-import Link from "next/link";
+import { useState, useEffect } from "react";
 import {
-  categories,
-  Entry,
-  label,
-  money,
-  totals,
-  iso,
-  shift,
-} from "@/lib/finance";
-import { Plan, occurrence, usage } from "@/lib/plans";
+  Wallet,
+  CalendarDays,
+  House,
+  ChartNoAxesCombined,
+  Users,
+  FileText,
+} from "lucide-react";
+import { Entry, iso, label, money, totals, shift } from "@/lib/finance";
+import { Plan, occurrence } from "@/lib/plans";
+import { Asset, limits, cash, suggestions, wealth } from "@/lib/planning";
 import { supabase } from "@/lib/supabase";
+import Legacy, { Budget } from "./LegacyPlanner";
+import { Dialog, Fields, FormSpec } from "./PlanForms";
+import "./planning.css";
 
-export function Budget({
-  plan,
-  rows,
-  month,
-}: {
-  plan?: Plan;
-  rows: Entry[];
-  month: string;
-}) {
-  const stats = plan && usage(plan, rows);
-  const today = iso();
-  const remaining =
-    Number(shift(month, 1, 0).slice(-2)) - Number(today.slice(-2)) + 1;
-  return (
-    <div className="rank">
-      <header>
-        <b>{plan?.category || "Monthly budget"}</b>
-        {stats ? (
-          <span className={stats.left < 0 ? "expense" : "income"}>
-            {stats.percent}% used
-          </span>
-        ) : (
-          <Link href={"/planner?month=" + month}>Set budget →</Link>
-        )}
-      </header>
-      {stats && plan && (
-        <>
-          <progress
-            style={{
-              color:
-                stats.left < 0
-                  ? "#ff826e"
-                  : stats.percent >= 80
-                    ? "#ffc766"
-                    : "#42dcb7",
-            }}
-            aria-label={plan.category}
-            value={Math.min(stats.percent, 100)}
-            max="100"
-          />
-          <small>
-            {money(stats.spent)} of {money(Number(plan.amount))} ·{" "}
-            {money(Math.abs(stats.left))}{" "}
-            {stats.left < 0 ? "over budget" : "left"}
-          </small>
-          {stats.left > 0 && month === today.slice(0, 7) && (
-            <p>
-              <small>
-                {money(Math.floor((stats.left * 100) / remaining) / 100)} per
-                day remaining, including today
-              </small>
-            </p>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
 type Props = {
+  owner: string;
   plans: Plan[];
   month: string;
   rows: Entry[];
@@ -78,310 +24,858 @@ type Props = {
   update: (p: Plan[]) => void;
   open: (r: Partial<Entry>) => void;
 };
-export default function Planner({
-  plans,
-  month,
-  rows,
-  history,
-  update,
-  open,
-}: Props) {
-  const [mode, setMode] = useState<Plan["kind"]>("budget");
-  const [direction, setDir] = useState<Entry["type"]>("expense");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const budgets = plans.filter(
-    (p) => p.kind === "budget" && p.starts.startsWith(month),
+const tabs = [
+  ["Budgets", Wallet],
+  ["Recurring", CalendarDays],
+  ["Properties", House],
+  ["Investments", ChartNoAxesCombined],
+  ["Family", Users],
+  ["Reports", FileText],
+] as const;
+type Tab = (typeof tabs)[number][0];
+export default function Planner(props: Props) {
+  const { owner, plans, month, rows, history, update, open } = props;
+  const [tab, select] = useState<Tab>("Budgets");
+  const [form, show] = useState<FormSpec | null>(null);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [incoming, setIncoming] = useState<Plan[]>([]);
+  const [readers, setReaders] = useState<string[]>([]);
+  const [ready, setReady] = useState("loading");
+  const [busy, lock] = useState(false);
+  const [notice, tell] = useState("");
+  const [error, warn] = useState("");
+  const [family, include] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const [a, r, p] = await Promise.all([
+        supabase.from("finance_assets").select("*").order("name"),
+        supabase.from("finance_readers").select("reader").eq("owner", owner),
+        supabase.from("finance_plans").select("*").neq("owner", owner),
+      ]);
+      if (!active) return;
+      if (a.error || r.error || p.error) throw Error();
+      setAssets(a.data || []);
+      setReaders((r.data || []).map((x) => x.reader));
+      setIncoming(p.data || []);
+      setReady("ready");
+    }
+    load().catch(() => {
+      if (active) setReady("failed");
+    });
+    return () => {
+      active = false;
+    };
+  }, [owner]);
+  if (ready === "loading") return <section>Loading planner…</section>;
+  if (ready === "failed")
+    return (
+      <>
+        <section>
+          Extended planner unavailable. Check the family planner migration and
+          connection. <button onClick={() => location.reload()}>Retry</button>
+        </section>
+        <Legacy {...props} />
+      </>
+    );
+  const mine = assets.filter((a) => a.owner === owner);
+  const budgets = limits(plans, month);
+  const prior = limits(plans, shift(month, -1).slice(0, 7)).filter(
+    (p) => !budgets.some((b) => b.category === p.category),
   );
-  const recurring = plans.filter(
+  const overall = budgets.find((p) => p.category === "All expenses");
+  const schedules = plans.filter(
     (p) => p.kind === "monthly" && p.starts.slice(0, 7) <= month,
   );
-  const monthly = mode === "monthly";
-  async function save(form: HTMLFormElement) {
-    const data = new FormData(form);
-    const category = String(data.get("category"));
-    const values = {
-      category,
-      kind: mode,
-      amount: Number(data.get("amount")),
-      starts: monthly ? String(data.get("starts")) : month + "-01",
-      direction: monthly ? direction : "expense",
-      title: String(data.get("title") || "").trim(),
-    };
-    const old = !monthly && budgets.find((p) => p.category === category);
-    if (
-      old &&
-      !confirm(
-        "Replace " + money(Number(old.amount)) + " for " + category + "?",
-      )
-    )
-      return;
-    setBusy(true);
-    setMsg("");
+  const suggest = suggestions(history, month);
+  const summary = wealth(mine);
+  const t = totals(rows);
+  const rental = totals(
+    rows.filter((r) => r.type === "income" && r.category === "Rent"),
+  ).income;
+  const cards = [
+    ["Monthly limit", overall ? money(Number(overall.amount)) : "Set a limit"],
+    ["Expenses", money(t.expense)],
+    ["Investments today", money(summary.invested)],
+    ["Rent received", money(rental)],
+  ];
+  function launch(spec: FormSpec) {
+    warn("");
+    tell("");
+    show(spec);
+  }
+  async function run(action: () => Promise<void>, message: string) {
+    if (busy) return;
+    lock(true);
+    warn("");
+    tell("");
     try {
-      const table = supabase.from("finance_plans");
-      const q = old
-        ? table.update(values).eq("id", old.id)
-        : table.insert(values);
-      const { data: record, error } = await q.select().single();
-      if (error || !record) throw Error();
-      update([record, ...plans.filter((p) => p.id !== record.id)]);
-      form.reset();
-      setDir("expense");
-      setMsg(
-        monthly
-          ? "Schedule saved. Review each month before posting."
-          : "Budget saved.",
+      await action();
+      tell(message);
+      show(null);
+    } catch (e) {
+      const code = (e as { code?: string })?.code;
+      warn(
+        code === "23505"
+          ? "Already exists. Check the saved records before retrying."
+          : code === "23503"
+            ? "Check the family account ID."
+            : e instanceof RangeError
+              ? e.message
+              : "Could not confirm the change. Refresh and check before retrying.",
       );
-    } catch {
-      setMsg("Could not save. Refresh to check your plans.");
     } finally {
-      setBusy(false);
+      lock(false);
     }
   }
-  async function remove(p: Plan) {
+  async function write(table: string, id: string | undefined, values: object) {
+    const q = supabase.from(table);
+    const result = await (
+      id ? q.update(values).eq("owner", owner).eq("id", id) : q.insert(values)
+    )
+      .select()
+      .single();
+    if (result.error || !result.data) throw result.error || Error();
+    return result.data;
+  }
+  async function save(node: HTMLFormElement) {
+    if (!form) return;
+    const data = new FormData(node);
+    const v = (key: string) => String(data.get(key) || "").trim();
+    const shared = v("visibility") === "Family";
+    const kind = form.kind;
+    if (kind === "budget" || kind === "monthly") {
+      const draft = "plan" in form ? form.plan : undefined;
+      const category = v("category") || draft?.category;
+      const current =
+        kind === "budget"
+          ? plans.find(
+              (p) =>
+                p.kind === "budget" &&
+                p.category === category &&
+                p.starts === month + "-01",
+            )
+          : draft;
+      if (
+        current?.id &&
+        current.id !== draft?.id &&
+        !confirm("Replace the existing limit for " + category + "?")
+      )
+        return;
+      if (
+        shared &&
+        !draft?.shared &&
+        !confirm("Share this plan with all current and future family readers?")
+      )
+        return;
+      await run(
+        async () => {
+          const record = await write("finance_plans", current?.id, {
+            kind,
+            category,
+            amount: Number(v("amount")),
+            title: v("title"),
+            direction: v("direction") || "expense",
+            starts: v("starts") || month + "-01",
+            carry: data.has("carry"),
+            shared,
+          });
+          update([record, ...plans.filter((p) => p.id !== record.id)]);
+        },
+        kind === "budget" ? "Budget saved" : "Schedule saved",
+      );
+    } else {
+      const old = "asset" in form ? form.asset : undefined;
+      if (
+        shared &&
+        !old?.shared &&
+        !confirm(
+          "Share all details of this record with current and future family readers?",
+        )
+      )
+        return;
+      await run(async () => {
+        if (!v("name")) throw new RangeError("Enter a name.");
+        if (
+          v("lease_start") &&
+          v("lease_end") &&
+          v("lease_start") > v("lease_end")
+        )
+          throw new RangeError("Lease end must follow lease start.");
+        const record = await write("finance_assets", old?.id, {
+          kind,
+          shared,
+          name: v("name"),
+          class_name: v("class_name"),
+          valuation: Number(v("valuation")),
+          cost: Number(v("cost")),
+          valued_on: v("valued_on"),
+          tenant: v("tenant"),
+          rent: Number(v("rent")),
+          deposit: Number(v("deposit")),
+          due_day: Number(v("due_day")) || 1,
+          lease_start: v("lease_start") || null,
+          lease_end: v("lease_end") || null,
+          agreement: v("agreement"),
+        });
+        setAssets([record, ...assets.filter((a) => a.id !== record.id)]);
+      }, kind + " saved");
+    }
+  }
+  function remove(record: Plan | Asset) {
     if (
       !confirm(
-        "Remove this " +
-          (p.kind === "monthly" ? "schedule for all months" : "budget") +
-          "? Posted transactions will stay.",
+        "Remove this record including any carry-forward or schedule? Existing transactions stay unchanged.",
       )
     )
       return;
-    setBusy(true);
-    try {
+    const plan = "category" in record;
+    void run(async () => {
       const { error } = await supabase
-        .from("finance_plans")
+        .from(plan ? "finance_plans" : "finance_assets")
         .delete()
-        .eq("id", p.id)
+        .eq("owner", owner)
+        .eq("id", record.id)
         .select("id")
         .single();
-      if (error) throw Error();
-      update(plans.filter((a) => a.id !== p.id));
-      setMsg("Removed.");
-    } catch {
-      setMsg("Could not confirm removal. Refresh to check.");
-    } finally {
-      setBusy(false);
-    }
+      if (error) throw error;
+      if (plan) update(plans.filter((p) => p.id !== record.id));
+      else setAssets(assets.filter((a) => a.id !== record.id));
+    }, "Record removed");
   }
+  function copy() {
+    if (
+      !confirm(
+        "Copy " +
+          prior.length +
+          " missing limits as personal budgets for " +
+          label(month + "-01") +
+          "?",
+      )
+    )
+      return;
+    void run(async () => {
+      const { data, error } = await supabase
+        .from("finance_plans")
+        .insert(
+          prior.map((p) => ({
+            kind: "budget",
+            category: p.category,
+            amount: p.amount,
+            starts: month + "-01",
+          })),
+        )
+        .select();
+      if (error) throw error;
+      update([...data, ...plans]);
+    }, "Previous limits copied");
+  }
+  function share(reader: string, revoke = false) {
+    if (reader === owner) return warn("Enter another account ID.");
+    if (
+      !confirm(
+        revoke
+          ? "Revoke this reader’s future access?"
+          : "Grant " +
+              reader +
+              " read access to all records marked Family, including future records and tenant details?",
+      )
+    )
+      return;
+    void run(
+      async () => {
+        const q = supabase.from("finance_readers");
+        const { error } = await (
+          revoke
+            ? q.delete().eq("reader", reader).eq("owner", owner)
+            : q.insert({ reader })
+        )
+          .select("reader")
+          .single();
+        if (error) throw error;
+        setReaders(
+          revoke ? readers.filter((id) => id !== reader) : [...readers, reader],
+        );
+      },
+      revoke ? "Access revoked" : "Reader added",
+    );
+  }
+  const property = tab === "Properties";
+  const kind = property ? "Property" : "Investment";
+  const named = mine.filter((a) => a.kind === kind);
+  const tagged = Array.from(
+    new Set(
+      history
+        .filter(
+          (r) =>
+            r.asset_kind === kind &&
+            r.asset_name &&
+            !named.some((a) => a.name === r.asset_name),
+        )
+        .map((r) => r.asset_name!),
+    ),
+  );
+  const report = family ? assets : mine;
+  const worth = wealth(report);
+  const pending = suggest.recurring.filter(
+    (s) =>
+      !schedules.some(
+        (p) =>
+          p.direction === s.direction &&
+          p.category === s.category &&
+          (p.title === s.title || Number(p.amount) === s.amount),
+      ),
+  );
   return (
-    <>
-      <div className="columns">
-        <section className="plan">
-          <h2>Monthly budgets</h2>
-          <small>
-            Your limits apply to all visible expenses for {label(month + "-01")}
-            . Category limits sit inside the overall budget.
-          </small>
-          {!budgets.length && <p>No limits set this month.</p>}
-          {budgets.map((p) => (
-            <div key={p.id}>
-              <Budget plan={p} month={month} rows={rows} />
-              <button disabled={busy} onClick={() => remove(p)}>
-                Remove limit
+    <div className="workbook">
+      <div className="metrics">
+        {cards.map(([title, value]) => (
+          <section key={title}>
+            <small>{title}</small>
+            <strong>{value}</strong>
+          </section>
+        ))}
+      </div>
+      <nav aria-label="Planner sections">
+        {tabs.map(([name, Icon]) => (
+          <button
+            key={name}
+            aria-pressed={tab === name}
+            onClick={() => {
+              select(name);
+              tell("");
+              warn("");
+            }}
+          >
+            <Icon size={16} />
+            {name}
+          </button>
+        ))}
+      </nav>
+      {notice && <p role="status">{notice}</p>}
+      {error && !form && <p role="alert">{error}</p>}
+      {tab === "Budgets" && (
+        <div className="columns">
+          <section>
+            <header>
+              <h2>Monthly limits</h2>
+              <button
+                className="primary"
+                onClick={() => launch({ kind: "budget" })}
+              >
+                + Set budget
               </button>
-            </div>
-          ))}
-          <h2>Recurring transactions</h2>
-          {!recurring.length && <small>No monthly schedules yet.</small>}
-          {recurring.map((p) => {
-            const item = occurrence(p, month);
-            const posted = history.some(
-              (r) => r.finance_ref === item.finance_ref,
-            );
-            const similar = rows.some(
-              (r) =>
-                r.type === item.type &&
-                r.category === item.category &&
-                Number(r.amount) === Number(item.amount),
-            );
-            return (
-              <div className="schedule" key={p.id}>
+            </header>
+            {!budgets.length && (
+              <p>
+                Start with one overall spending limit. Category limits are
+                included in that total.
+              </p>
+            )}
+            {budgets.map((p) => {
+              const inherited = !p.starts.startsWith(month);
+              return (
+                <article key={p.id}>
+                  <Budget
+                    plan={{ ...p, starts: month + "-01" }}
+                    month={month}
+                    rows={rows}
+                  />
+                  <header>
+                    <small>
+                      {p.shared ? "Family" : "Personal"}
+                      {inherited
+                        ? " · Carried from " + label(p.starts)
+                        : p.carry
+                          ? " · Carry forward on"
+                          : ""}
+                    </small>
+                    <div>
+                      <button
+                        onClick={() =>
+                          launch({
+                            kind: "budget",
+                            plan: inherited ? { ...p, id: undefined } : p,
+                          })
+                        }
+                      >
+                        {inherited ? "Override" : "Edit"}
+                      </button>
+                      {!inherited && (
+                        <button disabled={busy} onClick={() => remove(p)}>
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </header>
+                </article>
+              );
+            })}
+            {prior.length > 0 && (
+              <button disabled={busy} onClick={copy}>
+                Copy {prior.length} missing limits from last month
+              </button>
+            )}
+            <small>
+              Alerts at 80%, 90% and 100%. To stop a carried limit, override it
+              with carry forward off.
+            </small>
+          </section>
+          <section>
+            <h2>Suggested budgets</h2>
+            <small>
+              Median spending across up to six prior completed months with
+              ledger activity. Review before saving.
+            </small>
+            {!suggest.budgets.length && (
+              <p>Two months of activity are needed.</p>
+            )}
+            {suggest.budgets.map((s) => (
+              <article key={s.category}>
                 <header>
-                  <b>{p.title || p.category}</b>
-                  <span className={item.type}>{money(Number(p.amount))}</span>
+                  <span>
+                    {s.category}
+                    <small>{s.months} months</small>
+                  </span>
+                  <button
+                    onClick={() =>
+                      launch({
+                        kind: "budget",
+                        plan: {
+                          ...budgets.find(
+                            (p) =>
+                              p.category === s.category &&
+                              p.starts.startsWith(month),
+                          ),
+                          category: s.category,
+                          amount: s.amount,
+                        },
+                      })
+                    }
+                  >
+                    {money(s.amount)} →
+                  </button>
+                </header>
+              </article>
+            ))}
+          </section>
+        </div>
+      )}
+      {tab === "Recurring" && (
+        <div className="columns">
+          <section>
+            <header>
+              <h2>Monthly schedules</h2>
+              <button
+                className="primary"
+                onClick={() => launch({ kind: "monthly" })}
+              >
+                + Schedule
+              </button>
+            </header>
+            {!schedules.length && (
+              <p>
+                Set up rent, salary or regular bills. Each payment needs your
+                review before posting.
+              </p>
+            )}
+            {schedules.map((p) => {
+              const item = occurrence(p, month);
+              const done = history.some(
+                (r) => r.finance_ref === item.finance_ref,
+              );
+              const similar = rows.some(
+                (r) =>
+                  r.type === item.type &&
+                  r.category === item.category &&
+                  Number(r.amount) === Number(item.amount),
+              );
+              return (
+                <article key={p.id}>
+                  <header>
+                    <b>{p.title || p.category}</b>
+                    <b className={p.direction}>{money(Number(p.amount))}</b>
+                  </header>
+                  <small>
+                    {label(item.date, true)} ·{" "}
+                    {p.shared ? "Family" : "Personal"} ·{" "}
+                    {done
+                      ? "Posted"
+                      : similar
+                        ? "Possible duplicate"
+                        : item.date <= iso()
+                          ? "Due"
+                          : "Upcoming"}
+                  </small>
+                  <header>
+                    {!done && (
+                      <button
+                        className="primary"
+                        onClick={() => {
+                          if (
+                            !similar ||
+                            confirm(
+                              "A similar entry exists. Continue to review?",
+                            )
+                          )
+                            open(item);
+                        }}
+                      >
+                        Review & post
+                      </button>
+                    )}
+                    <button
+                      onClick={() => launch({ kind: "monthly", plan: p })}
+                    >
+                      Edit
+                    </button>
+                    <button disabled={busy} onClick={() => remove(p)}>
+                      Remove
+                    </button>
+                  </header>
+                </article>
+              );
+            })}
+          </section>
+          <section>
+            <h2>Recurring suggestions</h2>
+            <small>
+              One similar entry in at least three months, within a week of the
+              same date. Amounts use the median.
+            </small>
+            {!pending.length && <p>No new patterns found.</p>}
+            {pending.map((s, i) => (
+              <article key={i}>
+                <header>
+                  <b>{s.title}</b>
+                  <button onClick={() => launch({ kind: "monthly", plan: s })}>
+                    Review
+                  </button>
                 </header>
                 <small>
-                  {label(item.date, true)} · {p.category} ·{" "}
-                  {posted
-                    ? "Posted"
-                    : similar
-                      ? "Possible match in ledger"
-                      : item.date > iso()
-                        ? "Upcoming"
-                        : "Due"}
+                  {s.person} · {s.category} · {money(s.amount)} · {s.months}{" "}
+                  months
                 </small>
-                <footer>
-                  {!posted && (
-                    <button
-                      className="primary"
-                      onClick={() => {
-                        if (
-                          !similar ||
-                          confirm(
-                            "A similar transaction exists. Review another entry?",
-                          )
-                        )
-                          open(item);
-                      }}
-                    >
-                      Review & post
-                    </button>
+              </article>
+            ))}
+          </section>
+        </div>
+      )}
+      {(property || tab === "Investments") && (
+        <section>
+          <header>
+            <h2>{property ? "Rent & leases" : "Investment portfolio"}</h2>
+            <button className="primary" onClick={() => launch({ kind })}>
+              + Add {kind.toLowerCase()}
+            </button>
+          </header>
+          <small>
+            {property
+              ? "Use one record per rental unit. Payment status uses income tagged Rent and the exact property name. Full rent is assumed in each lease month."
+              : "Update the current value and cost basis manually. Cash entries do not change the valuation automatically."}
+          </small>
+          {tagged.map((name) => (
+            <article key={name}>
+              <header>
+                {name} · tagged in ledger
+                <button
+                  onClick={() => open({ asset_kind: kind, asset_name: name })}
+                >
+                  + Record
+                </button>
+              </header>
+            </article>
+          ))}
+          {!named.length && (
+            <p>
+              Add{" "}
+              {property
+                ? "a property to track tenants and rent due"
+                : "a holding to track contributions and current value"}
+              .
+            </p>
+          )}
+          <div className="holdings">
+            {named.map((a) => {
+              const flow = cash(a, rows, month);
+              return (
+                <article key={a.id}>
+                  <header>
+                    <b>{a.name}</b>
+                    <small>{a.shared ? "Family" : "Personal"}</small>
+                  </header>
+                  <strong>{money(Number(a.valuation))}</strong>
+                  <small>
+                    {a.class_name} · Updated {label(a.valued_on, true)}
+                  </small>
+                  {property ? (
+                    <>
+                      <p>
+                        {a.tenant || "No tenant"} · {flow.status}
+                      </p>
+                      <small>
+                        {money(flow.received)} received of{" "}
+                        {money(Number(a.rent))} · Due {label(flow.due, true)}
+                      </small>
+                      <small>
+                        Deposit {money(Number(a.deposit))} · Costs{" "}
+                        {money(flow.expense)}
+                      </small>
+                      <small>
+                        {a.lease_start
+                          ? label(a.lease_start, true)
+                          : "Open start"}{" "}
+                        – {a.lease_end ? label(a.lease_end, true) : "Open end"}{" "}
+                        · {a.agreement}
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        Cost {money(Number(a.cost))} · Change{" "}
+                        {money(a.valuation - a.cost)}
+                      </p>
+                      <small>
+                        In {money(flow.income)} · Out {money(flow.expense)}
+                      </small>
+                    </>
                   )}
-                  <button disabled={busy} onClick={() => remove(p)}>
-                    Remove schedule
-                  </button>
-                </footer>
-              </div>
-            );
-          })}
-        </section>
-        <section className="plan">
-          <h2>{monthly ? "New monthly schedule" : "Set or change a limit"}</h2>
-          <div className="switch">
-            <button
-              disabled={busy}
-              aria-pressed={!monthly}
-              onClick={() => setMode("budget")}
-            >
-              Budget
-            </button>
-            <button
-              disabled={busy}
-              aria-pressed={monthly}
-              onClick={() => setMode("monthly")}
-            >
-              Recurring
-            </button>
+                  <p>Net cash flow {money(flow.net)}</p>
+                  <header>
+                    <button
+                      onClick={() =>
+                        open({
+                          asset_kind: kind,
+                          asset_name: a.name,
+                          date:
+                            month === iso().slice(0, 7) ? iso() : month + "-01",
+                          type: property ? "income" : "expense",
+                          category: property ? "Rent" : "Savings",
+                          amount: property && flow.left ? flow.left : undefined,
+                        })
+                      }
+                    >
+                      + Record
+                    </button>
+                    <button onClick={() => launch({ kind, asset: a })}>
+                      Edit
+                    </button>
+                    <button disabled={busy} onClick={() => remove(a)}>
+                      Remove
+                    </button>
+                  </header>
+                </article>
+              );
+            })}
           </div>
+        </section>
+      )}
+      {tab === "Family" && (
+        <div className="columns">
+          <section>
+            <h2>Family readers</h2>
+            <p>
+              Share your account ID with someone who wants to share records with
+              you.
+            </p>
+            <code>{owner}</code>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                share(
+                  String(new FormData(e.currentTarget).get("reader")).trim(),
+                );
+              }}
+            >
+              <input
+                aria-label="Reader account ID"
+                required
+                name="reader"
+                placeholder="Family member’s account ID"
+                pattern="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+              />
+              <button disabled={busy}>Grant read access</button>
+            </form>
+            <small>
+              Readers can see all records marked Family. Personal records stay
+              private. Transaction access remains unchanged.
+            </small>
+            {readers.map((id) => (
+              <article key={id}>
+                <header>
+                  <code>{id}</code>
+                  <button disabled={busy} onClick={() => share(id, true)}>
+                    Revoke
+                  </button>
+                </header>
+              </article>
+            ))}
+          </section>
+          <section>
+            <h2>Shared with me</h2>
+            <small>Read only · refresh to update access</small>
+            {[
+              ...limits(incoming, month),
+              ...incoming.filter(
+                (p) => p.kind === "monthly" && p.starts.slice(0, 7) <= month,
+              ),
+            ].map((p) => (
+              <article key={p.id}>
+                {p.title || p.category} · {p.kind} · {money(Number(p.amount))}
+                <small>{p.owner}</small>
+              </article>
+            ))}
+            {assets
+              .filter((a) => a.owner !== owner)
+              .map((a) => (
+                <article key={a.id}>
+                  {a.name} · {a.kind} · {money(Number(a.valuation))}
+                  <small>{a.owner}</small>
+                </article>
+              ))}
+          </section>
+        </div>
+      )}
+      {tab === "Reports" && (
+        <>
+          <section>
+            <header>
+              <h2>Current net worth</h2>
+              <button onClick={() => window.print()}>Print / PDF</button>
+            </header>
+            <label>
+              <input
+                type="checkbox"
+                checked={family}
+                onChange={(e) => include(e.target.checked)}
+              />{" "}
+              Include assets and debts shared with me
+            </label>
+            <strong>{money(worth.net)}</strong>
+            <small>
+              Latest manual values, independent of the month selector.
+              Refundable tenant deposits count as debt. Enter joint holdings
+              once. Unrecorded assets and debts are excluded.
+            </small>
+            <div className="metrics">
+              {[
+                ["Investments", worth.invested],
+                ["Properties", worth.property],
+                ["Liabilities & deposits", worth.debt],
+              ].map(([key, value]) => (
+                <article key={key}>
+                  <small>{key}</small>
+                  <b>{money(Number(value))}</b>
+                </article>
+              ))}
+            </div>
+            {report.map((a) => (
+              <header key={a.id}>
+                <span>
+                  {a.name} · {a.kind} {a.owner !== owner ? "(shared)" : ""}
+                </span>
+                <b>{money(Number(a.valuation))}</b>
+              </header>
+            ))}
+          </section>
+          <div className="columns">
+            <section>
+              <h2>Visible ledger · {label(month + "-01")}</h2>
+              <small>
+                Sharing plans does not grant ledger access. Only visible
+                transactions are counted, once each.
+              </small>
+              {[
+                ["Income", t.income],
+                ["Expenses", t.expense],
+                ["Net cash flow", t.net],
+                ["Rent received", rental],
+                [
+                  "Investment contributions",
+                  totals(rows.filter((r) => r.asset_kind === "Investment"))
+                    .expense,
+                ],
+              ].map(([key, value]) => (
+                <header key={key}>
+                  {key}
+                  <b>{money(Number(value))}</b>
+                </header>
+              ))}
+              {Array.from(new Set(rows.map((r) => r.person))).map((person) => (
+                <header key={person}>
+                  {person} · net
+                  <b>
+                    {money(totals(rows.filter((r) => r.person === person)).net)}
+                  </b>
+                </header>
+              ))}
+            </section>
+            <section>
+              <header>
+                <h2>Outstanding debts</h2>
+                <button onClick={() => launch({ kind: "Liability" })}>
+                  + Liability
+                </button>
+              </header>
+              {mine
+                .filter((a) => a.kind === "Liability")
+                .map((a) => (
+                  <article key={a.id}>
+                    <header>
+                      {a.name}
+                      <button
+                        onClick={() => launch({ kind: "Liability", asset: a })}
+                      >
+                        Edit
+                      </button>
+                      <button disabled={busy} onClick={() => remove(a)}>
+                        Remove
+                      </button>
+                    </header>
+                  </article>
+                ))}
+            </section>
+          </div>
+        </>
+      )}
+      {form && (
+        <Dialog
+          busy={busy}
+          close={() => {
+            show(null);
+            warn("");
+          }}
+          title={
+            form.kind === "budget"
+              ? "Set monthly budget"
+              : form.kind === "monthly"
+                ? "Monthly schedule"
+                : form.kind
+          }
+        >
           <form
-            key={mode}
             onSubmit={(e) => {
               e.preventDefault();
               void save(e.currentTarget);
             }}
           >
             <fieldset disabled={busy}>
-              {monthly && (
-                <>
-                  <input
-                    name="title"
-                    placeholder="Name, e.g. Monthly SIP"
-                    required
-                    maxLength={120}
-                  />
-                  <select
-                    aria-label="Direction"
-                    value={direction}
-                    onChange={(e) => setDir(e.target.value as Entry["type"])}
-                  >
-                    <option value="expense">Expense</option>
-                    <option value="income">Income</option>
-                  </select>
-                  <label>
-                    First date
-                    <input
-                      name="starts"
-                      type="date"
-                      min={month + "-01"}
-                      max={
-                        month +
-                        "-" +
-                        new Date(
-                          Number(month.slice(0, 4)),
-                          Number(month.slice(5)),
-                          0,
-                        ).getDate()
-                      }
-                      defaultValue={
-                        month === iso().slice(0, 7) ? iso() : month + "-01"
-                      }
-                      required
-                    />
-                  </label>
-                </>
-              )}
-              <select
-                key={monthly ? direction : "budget"}
-                name="category"
-                aria-label="Plan category"
-              >
-                {!monthly && <option>All expenses</option>}
-                {categories[monthly ? direction : "expense"].map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-              <input
-                type="number"
-                aria-label="Plan amount"
-                name="amount"
-                placeholder="Amount in ₹"
-                min="0.01"
-                step="0.01"
-                required
-                inputMode="decimal"
-              />
-              <button className="primary">
-                {monthly ? "Save schedule" : "Save budget"}
-              </button>
+              <Fields month={month} spec={form} />
+              {error && <p role="alert">{error}</p>}
+              <footer>
+                <button className="primary">
+                  {busy
+                    ? "Saving…"
+                    : "Save " +
+                      (form.kind === "monthly"
+                        ? "schedule"
+                        : form.kind.toLowerCase())}
+                </button>
+              </footer>
             </fieldset>
           </form>
-          <p role="status">{msg}</p>
-          <small>
-            Only you can see these plans. Posting creates a normal transaction.
-          </small>
-        </section>
-      </div>
-      <div className="columns">
-        {(["Investment", "Property"] as const).map((kind) => {
-          const tagged = rows.filter((r) => r.asset_kind === kind);
-          return (
-            <section className="plan" key={kind}>
-              <header>
-                <h2>{kind} cash flow</h2>
-                <button
-                  onClick={() =>
-                    open({
-                      asset_kind: kind,
-                      date: month === iso().slice(0, 7) ? iso() : month + "-01",
-                    })
-                  }
-                >
-                  + Record
-                </button>
-              </header>
-              <small>
-                {kind === "Property"
-                  ? "Rent received less property costs"
-                  : "Withdrawals less contributions · excludes changes in market value"}
-              </small>
-              {!tagged.length && (
-                <p>
-                  No tagged transactions this month. Use the tracking option
-                  when adding or editing an entry.
-                </p>
-              )}
-              {Array.from(new Set(tagged.map((r) => r.asset_name))).map(
-                (name) => {
-                  const t = totals(tagged.filter((r) => r.asset_name === name));
-                  return (
-                    <div key={name}>
-                      <header>
-                        <b>{name}</b>
-                        <strong>{money(t.net)}</strong>
-                      </header>
-                      <small>
-                        In {money(t.income)} · Out {money(t.expense)}
-                      </small>
-                    </div>
-                  );
-                },
-              )}
-            </section>
-          );
-        })}
-      </div>
-    </>
+        </Dialog>
+      )}
+    </div>
   );
 }

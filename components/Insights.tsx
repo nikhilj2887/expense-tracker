@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plan, median, usage, occurrence } from "@/lib/plans";
-import { Budget } from "./Planner";
+import { Budget } from "./LegacyPlanner";
+import { limits } from "@/lib/planning";
 import { Entry, group, series, totals, money, shift, iso } from "@/lib/finance";
 import {
   BarChart,
@@ -163,17 +164,29 @@ export default function Insights({
 }) {
   const id = useId().replace(/:/g, "");
   const [detail, setDetail] = useState(false);
+  if (dashboard && plans)
+    plans = [
+      ...plans.filter((p) => p.kind === "monthly"),
+      ...limits(plans, start.slice(0, 7)).map((p) => ({ ...p, starts: start })),
+    ];
   const alerts = (dashboard ? plans || [] : []).flatMap((plan) => {
-    if (
-      plan.kind === "budget" &&
-      plan.starts === start &&
-      plan.category !== "All expenses"
-    ) {
+    if (plan.kind === "budget" && plan.starts === start) {
       const stats = usage(plan, rows);
       if (stats.left < 0)
         return [plan.category + " over by " + money(-stats.left)];
       if (stats.percent >= 80)
-        return [plan.category + " · " + money(stats.left) + " left"];
+        return [
+          plan.category +
+            " · " +
+            (stats.percent >= 100
+              ? "100%"
+              : stats.percent >= 90
+                ? "90%"
+                : "80%") +
+            " reached · " +
+            money(stats.left) +
+            " left",
+        ];
     }
     if (plan.kind === "monthly" && plan.starts <= end) {
       const due = occurrence(plan, start.slice(0, 7));
