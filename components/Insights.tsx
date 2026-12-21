@@ -1,4 +1,7 @@
-import { Entry, group, series, totals, money, shift } from "@/lib/finance";
+import Link from "next/link";
+import { Plan, median, usage, occurrence } from "@/lib/plans";
+import { Budget } from "./Planner";
+import { Entry, group, series, totals, money, shift, iso } from "@/lib/finance";
 import {
   BarChart,
   Bar,
@@ -50,7 +53,7 @@ export function Metrics({
                     ? "Unchanged"
                     : (change > 0 ? "+" : "") +
                       (key === "rate"
-                        ? change + " pp"
+                        ? change + " percentage points"
                         : money(change) +
                           (prior
                             ? " (" +
@@ -144,6 +147,7 @@ const tip = {
   formatter: (v: unknown) => money(Number(v)),
 };
 export default function Insights({
+  plans,
   rows,
   history,
   start,
@@ -155,9 +159,36 @@ export default function Insights({
   start: string;
   end: string;
   dashboard: boolean;
+  plans?: Plan[] | null;
 }) {
   const id = useId().replace(/:/g, "");
   const [detail, setDetail] = useState(false);
+  const alerts = (dashboard ? plans || [] : []).flatMap((plan) => {
+    if (
+      plan.kind === "budget" &&
+      plan.starts === start &&
+      plan.category !== "All expenses"
+    ) {
+      const stats = usage(plan, rows);
+      if (stats.left < 0)
+        return [plan.category + " over by " + money(-stats.left)];
+      if (stats.percent >= 80)
+        return [plan.category + " · " + money(stats.left) + " left"];
+    }
+    if (plan.kind === "monthly" && plan.starts <= end) {
+      const due = occurrence(plan, start.slice(0, 7));
+      if (
+        due.date <= iso() &&
+        !history.some((e) => e.finance_ref === due.finance_ref)
+      )
+        return [
+          (plan.title || plan.category) +
+            " due · " +
+            money(Number(plan.amount)),
+        ];
+    }
+    return [];
+  });
   const [months, set] = useState(12);
   const data = series(history, dashboard ? shift(end, 1 - months) : start, end);
   const active = data.filter((m) => m.count);
@@ -282,7 +313,8 @@ export default function Insights({
             <small>
               Highest spending · {peak.name} · {money(peak.expense)}　 Avg. per
               active month ·{" "}
-              {money(active.reduce((s, m) => s + m.expense, 0) / active.length)}
+              {money(active.reduce((s, m) => s + m.expense, 0) / active.length)}{" "}
+              · Median {money(median(active.map((m) => m.expense)))}
             </small>
           )}
         </section>
@@ -358,10 +390,31 @@ export default function Insights({
           <Ranking by="person" rows={rows} />
           {dashboard && (
             <section>
-              <header>
-                <h2>Monthly budget</h2>
-                <small>Not configured</small>
-              </header>
+              {plans ? (
+                <Budget
+                  plan={plans.find(
+                    (p) =>
+                      p.kind === "budget" &&
+                      p.category === "All expenses" &&
+                      p.starts === start,
+                  )}
+                  month={start.slice(0, 7)}
+                  rows={rows}
+                />
+              ) : (
+                <small>Budgets unavailable</small>
+              )}
+              {alerts.length > 0 && (
+                <Link href={"/planner?month=" + start.slice(0, 7)}>
+                  <p>
+                    {alerts[0]}
+                    {alerts.length > 1
+                      ? " + " + (alerts.length - 1) + " more"
+                      : ""}{" "}
+                    →
+                  </p>
+                </Link>
+              )}
             </section>
           )}
         </div>

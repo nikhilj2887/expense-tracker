@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { X } from "lucide-react";
 
 type Props = {
+  tracking: boolean;
   initial: Partial<Entry>;
   history: Entry[];
   person: string;
@@ -11,6 +12,7 @@ type Props = {
   saved: (entry: Entry, again: boolean) => void;
 };
 export default function EntrySheet({
+  tracking,
   initial,
   history,
   person,
@@ -19,6 +21,8 @@ export default function EntrySheet({
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [kind, track] = useState(initial.asset_kind || "");
+  const [asset, setAsset] = useState(initial.asset_name || "");
   const editing = initial.id != null;
   const [amount, setAmount] = useState(String(initial.amount ?? ""));
   const [type, setType] = useState(initial.type ?? "expense");
@@ -58,10 +62,17 @@ export default function EntrySheet({
     )
       return setError("Enter a positive amount with up to two decimal places.");
     if (!category || !date) return setError("Choose a category and date.");
+    if (kind && !asset.trim()) return setError("Enter a tracking name.");
     setBusy(true);
     setError("");
     try {
       const values = {
+        ...(tracking
+          ? { asset_kind: kind || null, asset_name: kind ? asset.trim() : null }
+          : {}),
+        ...(!editing && initial.finance_ref
+          ? { finance_ref: initial.finance_ref }
+          : {}),
         amount: Number(amount),
         category,
         type,
@@ -74,9 +85,15 @@ export default function EntrySheet({
         ? table.update(values).eq("id", initial.id!)
         : table.insert({ ...values, person });
       const result = await query.select().single();
+      if (result.error?.code === "23505")
+        return setError(
+          "Already posted. Close and refresh to see the saved transaction.",
+        );
       if (result.error || !result.data) throw Error();
       saved(result.data, again);
       if (again) {
+        track("");
+        setAsset("");
         setAmount("");
         setNotes("");
         setCategory("");
@@ -187,11 +204,51 @@ export default function EntrySheet({
             />
             <small>{editing ? initial.person : person}</small>
           </header>
+          {tracking && (
+            <details open={kind !== ""}>
+              <summary>{kind || "Track investment or property"}</summary>
+              <select
+                aria-label="Tracking"
+                value={kind}
+                onChange={(e) => {
+                  track(e.target.value);
+                  setAsset("");
+                }}
+              >
+                <option value="">No tracking</option>
+                <option>Investment</option>
+                <option>Property</option>
+              </select>
+              {kind && (
+                <>
+                  <input
+                    aria-label="Tracking name"
+                    placeholder={kind + " name"}
+                    value={asset}
+                    onChange={(e) => setAsset(e.target.value)}
+                    list="assets"
+                    maxLength={100}
+                  />
+                  <datalist id="assets">
+                    {Array.from(
+                      new Set(
+                        history
+                          .filter((r) => r.asset_kind === kind)
+                          .map((r) => r.asset_name),
+                      ),
+                    ).map((n) => n && <option key={n}>{n}</option>)}
+                  </datalist>
+                </>
+              )}
+            </details>
+          )}
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           <footer>
             <button className="primary">{busy ? "Saving…" : "Save"}</button>
-            {!editing && <button id="another">Save & add another</button>}
+            {!editing && !initial.finance_ref && (
+              <button id="another">Save & add another</button>
+            )}
           </footer>
         </fieldset>
       </form>

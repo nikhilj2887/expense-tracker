@@ -1,4 +1,7 @@
 export type Entry = {
+  finance_ref?: string | null;
+  asset_kind?: "Property" | "Investment" | null;
+  asset_name?: string | null;
   id: string | number;
   date: string;
   type: "expense" | "income";

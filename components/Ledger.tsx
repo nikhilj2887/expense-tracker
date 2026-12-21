@@ -18,7 +18,7 @@ export default function Ledger({ rows, preview, edit, remove, period }: Props) {
       (Object.keys(filters) as (keyof typeof filters)[]).every(
         (k) => !filters[k] || r[k] === filters[k],
       ) &&
-      [r.category, r.person, r.notes, r.amount]
+      [r.category, r.person, r.notes, r.asset_name, r.amount]
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -94,7 +94,9 @@ export default function Ledger({ rows, preview, edit, remove, period }: Props) {
         <div key={row.id} className="record">
           <small>{label(row.date, true)}</small>
           <span>{row.category}</span>
-          <small>{row.notes || "—"}</small>
+          <small>
+            {[row.notes, row.asset_name].filter(Boolean).join(" · ") || "—"}
+          </small>
           <small>{row.person}</small>
           <b className={row.type}>
             {row.type === "expense" ? "−" : "+"}
@@ -110,6 +112,8 @@ export default function Ledger({ rows, preview, edit, remove, period }: Props) {
                   type: row.type,
                   amount: row.amount,
                   notes: row.notes,
+                  asset_kind: row.asset_kind,
+                  asset_name: row.asset_name,
                 })
               }
             >
