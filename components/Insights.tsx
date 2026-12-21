@@ -10,7 +10,7 @@ import {
   Area,
   AreaChart,
 } from "recharts";
-import { useState } from "react";
+import { useState, useId } from "react";
 
 export function Metrics({
   rows,
@@ -65,6 +65,26 @@ export function Metrics({
     </div>
   );
 }
+const accents: Record<string, string> = {
+  "Vasavi Flat": "#52caff",
+  "CC Bill": "#ff9971",
+  "Sai Ganesh": "#ffc95b",
+  Savings: "#51e2b4",
+  Other: "#bd9cff",
+  Food: "#ff82b7",
+  Medical: "#62e1ee",
+  Bills: "#859aff",
+  "Niksha Nilayam": "#f490fd",
+  Personal: "#b4df67",
+};
+function accent(name: string, by: string) {
+  if (by === "category" && Object.hasOwn(accents, name)) return accents[name];
+  const hue = Array.from(by + name).reduce(
+    (n, c) => (n * 31 + c.charCodeAt(0)) % 360,
+    0,
+  );
+  return "hsl(" + hue + " 86% 70%)";
+}
 export function Ranking({
   rows,
   by,
@@ -97,7 +117,12 @@ export function Ranking({
               <small>{total ? ((value / total) * 100).toFixed(1) : 0}%</small>
             </b>
           </header>
-          <progress value={value} max={total || 1} />
+          <progress
+            aria-label={name}
+            style={{ color: accent(name, by) }}
+            value={value}
+            max={total || 1}
+          />
         </div>
       ))}
     </section>
@@ -110,6 +135,7 @@ const compact = (v: number) =>
       ? +(v / 1000).toFixed(1) + "k"
       : String(v);
 const tip = {
+  itemStyle: { color: "#eef6ff" },
   contentStyle: {
     background: "#132338",
     border: "1px solid #30435a",
@@ -130,6 +156,8 @@ export default function Insights({
   end: string;
   dashboard: boolean;
 }) {
+  const id = useId().replace(/:/g, "");
+  const [detail, setDetail] = useState(false);
   const [months, set] = useState(12);
   const data = series(history, dashboard ? shift(end, 1 - months) : start, end);
   const active = data.filter((m) => m.count);
@@ -137,6 +165,13 @@ export default function Insights({
     (a, b) => (!a || a.expense < b.expense ? b : a),
     undefined,
   );
+  const maximum = Math.max(
+    1,
+    ...data.map((m) => Math.max(m.income, m.expense)),
+  );
+  const ceiling =
+    Math.ceil(maximum / 10 ** Math.floor(Math.log10(maximum))) *
+    10 ** Math.floor(Math.log10(maximum));
   const daily = start.slice(0, 7) === end.slice(0, 7);
   const days = daily
     ? Array.from(
@@ -172,28 +207,73 @@ export default function Insights({
               </select>
             )}
           </header>
-          <p className="legend">
-            <span>● Income</span>　<span>● Expenses</span>
-          </p>
+          <div className="chart-key">
+            <p className="legend">
+              <span>● Income</span>　<span>● Expenses</span>
+            </p>
+            <button
+              type="button"
+              aria-pressed={detail}
+              title="Use a square-root scale to see smaller amounts"
+              onClick={() => setDetail(!detail)}
+            >
+              {detail ? "√ Scale · Reset" : "Zoom small values"}
+            </button>
+          </div>
+          {detail && (
+            <small>
+              Square-root scale · Smaller values appear taller. Amounts are
+              unchanged.
+            </small>
+          )}
           <ResponsiveContainer width="100%" height={224}>
             <BarChart
               data={data}
               margin={{ top: 12, right: 6, left: 0, bottom: 0 }}
             >
+              <defs>
+                {[
+                  ["income", "#57f5be", "#0ca4a4"],
+                  ["expense", "#ffbb69", "#fa597e"],
+                ].map(([key, a, b]) => (
+                  <linearGradient
+                    key={key}
+                    id={id + key}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop stopColor={a} />
+                    <stop offset="1" stopColor={b} />
+                  </linearGradient>
+                ))}
+              </defs>
               <CartesianGrid vertical={false} stroke="#233246" />
-              <XAxis dataKey="name" minTickGap={8} />
-              <YAxis width={46} tickFormatter={compact} />
+              <XAxis tick={{ fill: "#b8cbe1" }} dataKey="name" minTickGap={8} />
+              <YAxis
+                tick={{ fill: "#b8cbe1" }}
+                scale={detail ? "sqrt" : "linear"}
+                domain={detail ? [0, ceiling] : [0, "auto"]}
+                ticks={
+                  detail
+                    ? [0, 1, 4, 9, 16].map((v) => (v * ceiling) / 16)
+                    : undefined
+                }
+                width={48}
+                tickFormatter={compact}
+              />
               <Tooltip {...tip} cursor={{ fill: "#ffffff09" }} />
               <Bar
                 name="Income"
                 dataKey="income"
-                fill="#39d6b0"
+                fill={"url(#" + id + "income)"}
                 radius={[4, 4, 0, 0]}
               />
               <Bar
                 name="Expenses"
                 dataKey="expense"
-                fill="#fb9077"
+                fill={"url(#" + id + "expense)"}
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>
@@ -214,15 +294,33 @@ export default function Insights({
             <h2>Daily spending</h2>
             <ResponsiveContainer width="100%" height={126}>
               <AreaChart data={days}>
-                <XAxis dataKey="name" />
-                <YAxis width={46} tickFormatter={compact} />
+                <defs>
+                  <linearGradient id={id + "line"}>
+                    <stop stopColor="#52dafe" />
+                    <stop offset=".5" stopColor="#b095ff" />
+                    <stop offset="1" stopColor="#ff8bc6" />
+                  </linearGradient>
+                  <linearGradient id={id + "area"} x1="0" y1="0" x2="0" y2="1">
+                    <stop stopColor="#9782ff" stopOpacity={0.6} />
+                    <stop offset="1" stopColor="#9782ff" stopOpacity={0.04} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="#293a50" />
+                <XAxis tick={{ fill: "#b8cbe1" }} dataKey="name" />
+                <YAxis
+                  tick={{ fill: "#b8cbe1" }}
+                  width={46}
+                  tickFormatter={compact}
+                />
                 <Tooltip {...tip} />
                 <Area
                   dataKey="expense"
                   name="Expenses"
-                  stroke="#a599ff"
-                  fill="#9583ff"
-                  fillOpacity={0.18}
+                  stroke={"url(#" + id + "line)"}
+                  strokeWidth={2.5}
+                  fill={"url(#" + id + "area)"}
+                  fillOpacity={1}
+                  activeDot={{ fill: "#62ddff", r: 5 }}
                 />
               </AreaChart>
             </ResponsiveContainer>

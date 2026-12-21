@@ -203,8 +203,31 @@
     background: #22334a;
   }
   progress::-webkit-progress-value {
-    background: #749eff;
+    background: currentColor;
     border-radius: 6px;
+  }
+  progress::-moz-progress-bar {
+    background: currentColor;
+    border-radius: 6px;
+  }
+  .chart-key {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  .chart-key button {
+    font-size: 12px;
+    padding: 5px 8px;
+    color: #b5d6ff;
+  }
+  .recharts-wrapper .recharts-cartesian-axis-tick-value {
+    fill: #b8cbe1;
+  }
+  .columns header {
+    flex-wrap: wrap;
   }
   .legend {
     font-size: 12px;
