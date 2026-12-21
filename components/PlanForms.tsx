@@ -5,7 +5,7 @@ import { Plan } from "@/lib/plans";
 
 export type FormSpec =
   | { kind: "budget" | "monthly"; plan?: Partial<Plan> }
-  | { kind: Asset["kind"]; asset?: Asset };
+  | { kind: Asset["kind"]; suggestedName?: string; asset?: Asset };
 export function Dialog({
   title,
   close,
@@ -145,7 +145,9 @@ export function Fields({ spec, month }: { spec: FormSpec; month: string }) {
               required
               maxLength={100}
               readOnly={!!a}
-              defaultValue={a?.name}
+              defaultValue={
+                a?.name ?? ("suggestedName" in spec ? spec.suggestedName : "")
+              }
               placeholder={property ? "Property or unit name" : "Unique name"}
             />
           </label>
