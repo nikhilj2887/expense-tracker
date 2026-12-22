@@ -1,3 +1,4 @@
+import { isRent } from "./history";
 import { Entry, shift, totals, iso } from "./finance";
 import { Plan, median } from "./plans";
 export type Asset = {
@@ -132,7 +133,7 @@ export function cash(a: Asset, rows: Entry[], month: string) {
       r.date.startsWith(month),
   );
   const t = totals(data);
-  const received = totals(data.filter((r) => r.category === "Rent")).income;
+  const received = totals(data.filter(isRent)).income;
   const due =
     month +
     "-" +

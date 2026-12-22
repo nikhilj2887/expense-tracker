@@ -1,4 +1,6 @@
 export type Entry = {
+  finance_class?: import("./history").Classification | null;
+  mapping_batch?: string | null;
   finance_ref?: string | null;
   asset_kind?: "Property" | "Investment" | null;
   asset_name?: string | null;

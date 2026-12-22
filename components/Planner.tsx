@@ -1,5 +1,8 @@
+import HistoryReview from "./HistoryReview";
+import { everyday, isRent } from "@/lib/history";
 import { useState, useEffect } from "react";
 import {
+  ListChecks,
   Wallet,
   CalendarDays,
   House,
@@ -16,6 +19,7 @@ import { Dialog, Fields, FormSpec } from "./PlanForms";
 import "./planning.css";
 
 type Props = {
+  mapping: boolean;
   owner: string;
   plans: Plan[];
   month: string;
@@ -31,6 +35,7 @@ const tabs = [
   ["Investments", ChartNoAxesCombined],
   ["Family", Users],
   ["Reports", FileText],
+  ["History", ListChecks],
 ] as const;
 type Tab = (typeof tabs)[number][0];
 export default function Planner(props: Props) {
@@ -47,6 +52,24 @@ export default function Planner(props: Props) {
   const [family, include] = useState(false);
   useEffect(() => {
     let active = true;
+    const params = new URLSearchParams(location.search);
+    if (params.get("view") === "history") {
+      select("History");
+      const result = params.get("result");
+      if (result === "applied" || result === "restored") {
+        tell(
+          result === "applied"
+            ? "Batch applied. Review recent batches below."
+            : "Previous mapping restored.",
+        );
+        params.delete("result");
+        window.history.replaceState(
+          window.history.state,
+          "",
+          "/planner?" + params,
+        );
+      }
+    }
     async function load() {
       const [a, r, p] = await Promise.all([
         supabase.from("finance_assets").select("*").order("name"),
@@ -90,9 +113,7 @@ export default function Planner(props: Props) {
   const suggest = suggestions(history, month);
   const summary = wealth(mine);
   const t = totals(rows);
-  const rental = totals(
-    rows.filter((r) => r.type === "income" && r.category === "Rent"),
-  ).income;
+  const rental = totals(rows.filter(isRent)).income;
   const cards = [
     ["Monthly limit", overall ? money(Number(overall.amount)) : "Set a limit"],
     ["Expenses", money(t.expense)],
@@ -354,6 +375,21 @@ export default function Planner(props: Props) {
       </nav>
       {notice && <p role="status">{notice}</p>}
       {error && !form && <p role="alert">{error}</p>}
+      {tab === "History" &&
+        (props.mapping ? (
+          <HistoryReview
+            history={history}
+            assets={mine}
+            owner={owner}
+            month={month}
+            register={(kind, name) => launch({ kind, suggestedName: name })}
+          />
+        ) : (
+          <section>
+            History mapping requires the Phase 11 migration. Check database
+            access, then reload. Existing records remain available.
+          </section>
+        ))}
       {tab === "Budgets" && (
         <div className="columns">
           <section>
@@ -571,7 +607,7 @@ export default function Planner(props: Props) {
           </header>
           <small>
             {property
-              ? "Use one record per rental unit. Payment status uses income tagged Rent and the exact property name. Full rent is assumed in each lease month."
+              ? "Use one record per rental unit. Payment status uses rent income and the exact property name. Full rent is assumed in each lease month."
               : "Update the current value and cost basis manually. Cash entries do not change the valuation automatically."}
           </small>
           {tagged.map((name) => (
@@ -783,11 +819,22 @@ export default function Planner(props: Props) {
               <h2>Visible ledger · {label(month + "-01")}</h2>
               <small>
                 Sharing plans does not grant ledger access. Only visible
-                transactions are counted, once each.
+                transactions are counted, once each. Everyday spending includes
+                Expense, Property cost and unclassified outflows except tagged
+                investments. Review unclassified entries in History. Original
+                cash flow and budgets include all payments.
               </small>
               {[
                 ["Income", t.income],
                 ["Expenses", t.expense],
+                [
+                  "Everyday spending estimate",
+                  totals(rows.filter(everyday)).expense,
+                ],
+                [
+                  "Unclassified expenses",
+                  totals(rows.filter((r) => !r.finance_class)).expense,
+                ],
                 ["Net cash flow", t.net],
                 ["Rent received", rental],
                 [

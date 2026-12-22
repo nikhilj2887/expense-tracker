@@ -31,6 +31,7 @@ const tabs = [
 ] as const;
 export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
   const planning = view === "Planner";
+  const [mapping, enableMapping] = useState(false);
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [owner, setOwner] = useState("");
   const router = useRouter();
@@ -70,15 +71,27 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
       if (cancelled) return;
       setPlans(enabled ? result.data : null);
       setOwner(user.id);
+      const mapped =
+        enabled &&
+        !(
+          await supabase
+            .from("transactions")
+            .select("finance_class,mapping_batch")
+            .limit(1)
+        ).error;
+      if (cancelled) return;
+      enableMapping(mapped);
       const email = user.email?.toLowerCase() || "";
       const rows: Entry[] = [];
       while (!cancelled) {
         const { data, error, count } = await supabase
           .from("transactions")
           .select(
-            enabled
-              ? "id,date,type,amount,category,person,notes,asset_name,asset_kind,finance_ref"
-              : "id,date,type,amount,category,person,notes",
+            mapped
+              ? "id,date,type,amount,category,person,notes,asset_name,asset_kind,finance_ref,finance_class,mapping_batch"
+              : enabled
+                ? "id,date,type,amount,category,person,notes,asset_name,asset_kind,finance_ref"
+                : "id,date,type,amount,category,person,notes",
             {
               count: "exact",
             },
@@ -354,6 +367,7 @@ export default function Finance({ view }: { view: (typeof tabs)[number][0] }) {
           plans ? (
             <>
               <Planner
+                mapping={mapping}
                 owner={owner}
                 key={month}
                 plans={plans}
